@@ -74,6 +74,17 @@ label input,label select{margin-top:4px;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips label{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);font-size:15px}
 .chips input{width:auto;margin:0}
+.opts{display:grid;gap:10px;margin:14px 0}
+.opts fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0}
+.opts legend{font-size:14px;color:var(--mut);padding:0 4px}
+.opts .seg{display:flex;flex-wrap:wrap;gap:6px}
+.opts .seg button{min-height:38px;font-size:14px;padding:0 12px}
+.opts .seg button.on{background:var(--main);color:var(--bg)}
+.opts .ln{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;font-size:15px}
+.opts .ln input[type=checkbox]{width:22px;height:22px;margin:0}
+.step{display:flex;align-items:center;gap:6px}
+.step button{min-width:40px;min-height:38px;padding:0}
+.step b{min-width:22px;text-align:center}
 .note{background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 </style>
 <section class="sheet hide" id="add">
@@ -87,12 +98,13 @@ label input,label select{margin-top:4px;color:var(--ink)}
 </section>
 
 <section class="sheet hide" id="amount">
- <div class="head"><button id="amX" aria-label="Назад">‹</button><b>Сколько грамм</b></div>
+ <div class="head"><button id="amX" aria-label="Назад">‹</button><b id="amH">Сколько грамм</b></div>
  <div class="wrap">
   <div id="amName" style="font-weight:600;font-size:18px"></div>
   <div class="mut" id="amPer"></div>
+  <div class="opts" id="amOpts"></div>
   <div class="grid2" style="margin-top:14px">
-   <label>Граммы<input id="grams" type="number" inputmode="decimal" min="1" value="100"></label>
+   <label><span id="gramsL">Граммы</span><input id="grams" type="number" inputmode="decimal" min="1" value="100"></label>
    <label>Приём пищи<select id="meal"></select></label>
   </div>
   <div class="note" id="amCalc"></div>
@@ -296,23 +308,64 @@ function guessMeal() { const h = new Date().getHours(); return h < 11 ? 0 : h < 
 let shown = [];
 function drawRes() {
   shown = search($('q').value);
-  $('res').innerHTML = shown.map((x, i) => `<div class="res" data-i="${i}"><div>${esc(x[0])}${x[6] === 'my' ? '<span class="tag">мой</span>' : x[6] === 'gen' ? '<span class="tag">справочник</span>' : x[6] === 'dish' ? '<span class="tag">примерно</span>' : ''}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right">${x[2] == null ? '<small>нет КБЖУ</small>' : '<b>' + Math.round(x[2]) + '</b><small>ккал/100 г</small>'}</div></div>`).join('')
+  $('res').innerHTML = shown.map((x, i) => `<div class="res" data-i="${i}"><div>${esc(x[0])}${x[6] === 'my' ? '<span class="tag">мой</span>' : x[6] === 'gen' ? '<span class="tag">справочник</span>' : x[6] === 'dish' ? '<span class="tag">примерно</span>' : x[6] === 'combo' ? '<span class="tag">настроить</span>' : ''}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right">${x[2] == null ? '<small>нет КБЖУ</small>' : x[6] === 'combo' ? '<b>~' + Math.round(x[2]) + '</b><small>ккал/' + esc(x[8].u) + '</small>' : '<b>' + Math.round(x[2]) + '</b><small>ккал/100 г</small>'}</div></div>`).join('')
     || ($('q').value.trim() ? '<p class="mut">Ничего не нашлось. Попробуй короче или добавь свой продукт.</p>' : '');
 }
 function pick(x) {
   if (x[2] == null) { openCustom(x); return; }
   picked = x; $('amName').textContent = x[0];
+  combo = x[6] === 'combo' ? x[8] : null;
+  $('amH').textContent = combo ? 'Как приготовлено' : 'Сколько грамм';
+  $('gramsL').textContent = combo ? 'Порций (' + combo.u + ')' : 'Граммы';
+  if (combo) {
+    cs = combo.p.map(p => p.k === 'opt' ? !!p.on : p.k === 'cnt' ? p.d : p.k === 'sel' ? p.d : null);
+    drawOpts();
+  } else $('amOpts').innerHTML = '';
   $('amPer').textContent = `На 100 г: ${Math.round(x[2])} ккал · Б ${x[3]} · Ж ${x[4]} · У ${x[5]}` + (x[6] === 'check' ? ' · цифры на сайте не сходятся, сверь с этикеткой' : x[6] === 'dish' ? ' · примерные цифры: рецепты и порции у всех разные' : '');
   $('meal').innerHTML = MEALS.map((m, i) => `<option value="${i}"${i === curMeal ? ' selected' : ''}>${m}</option>`).join('');
-  $('grams').value = 100; calcAm(); open('amount'); setTimeout(() => $('grams').select(), 50);
+  $('grams').value = combo ? 1 : 100;
+  if (combo) $('amPer').textContent = 'Отметь, как приготовлено — калории пересчитаются.';
+  calcAm(); open('amount'); setTimeout(() => $('grams').select(), 50);
+}
+let combo = null, cs = [];
+function comboTotal() {
+  const t = [0, 0, 0, 0, 0], names = [];
+  combo.p.forEach((p, i) => {
+    let g = 0, v = p.v;
+    if (p.k === 'fix') g = p.g;
+    if (p.k === 'opt' && cs[i]) { g = p.g; names.push(p.l.toLowerCase()); }
+    if (p.k === 'cnt') { g = p.g * cs[i]; if (cs[i]) names.push(p.l.toLowerCase() + ' ×' + cs[i]); }
+    if (p.k === 'sel') { const o = p.o[cs[i]]; g = o.g; v = o.v; if (cs[i] !== p.d) names.push(o.l.toLowerCase()); }
+    for (let j = 0; j < 4; j++) t[j] += v[j] * g / 100;
+    t[4] += g;
+  });
+  return [t, names];
+}
+function drawOpts() {
+  $('amOpts').innerHTML = combo.p.map((p, i) => {
+    if (p.k === 'fix') return '';
+    if (p.k === 'opt') return `<label class="ln"><span>${esc(p.l)}</span><input type="checkbox" data-o="${i}"${cs[i] ? ' checked' : ''}></label>`;
+    if (p.k === 'cnt') return `<div class="ln"><span>${esc(p.l)}, ${esc(p.u)}</span><span class="step"><button data-m="${i}" aria-label="Меньше">−</button><b>${cs[i]}</b><button data-p="${i}" aria-label="Больше">+</button></span></div>`;
+    return `<fieldset><legend>${esc(p.l)}</legend><div class="seg">${p.o.map((o, j) => `<button data-s="${i}" data-j="${j}" class="${cs[i] === j ? 'on' : ''}">${esc(o.l)}</button>`).join('')}</div></fieldset>`;
+  }).join('');
 }
 function calcAm() {
   const g = +$('grams').value || 0, x = picked; if (!x) return;
+  if (combo) {
+    const [t] = comboTotal();
+    $('amCalc').textContent = `${g} × ${combo.u} = ${Math.round(t[0] * g)} ккал · Б ${r1(t[1] * g)} · Ж ${r1(t[2] * g)} · У ${r1(t[3] * g)}`;
+    return;
+  }
   $('amCalc').textContent = `${g} г = ${Math.round(x[2] * g / 100)} ккал · Б ${r1(x[3] * g / 100)} · Ж ${r1(x[4] * g / 100)} · У ${r1(x[5] * g / 100)}`;
 }
 async function addPicked() {
   const g = +$('grams').value; if (!g || !picked) return;
   const x = picked, k = g / 100;
+  if (combo) {
+    const [t, names] = comboTotal();
+    const nm = x[0].replace(' (конструктор)', '') + (names.length ? ' (' + names.join(', ') + ')' : '') + (g !== 1 ? ' ×' + g : '');
+    entries.push([nm, Math.round(t[4] * g), r1(t[0] * g), r1(t[1] * g), r1(t[2] * g), r1(t[3] * g), +$('meal').value]);
+  } else
   entries.push([x[0], g, r1(x[2] * k), r1(x[3] * k), r1(x[4] * k), r1(x[5] * k), +$('meal').value]);
   await saveDay(); close('amount'); close('add'); drawDiary();
   if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
@@ -401,6 +454,17 @@ $('res').onclick = e => { const r = e.target.closest('[data-i]'); if (r) pick(sh
 $('toCustom').onclick = () => openCustom();
 $('amX').onclick = () => close('amount');
 $('grams').oninput = calcAm;
+$('amOpts').onclick = e => {
+  const b = e.target.closest('button,input'); if (!b || !combo) return;
+  const d = b.dataset;
+  if (d.o != null) cs[+d.o] = b.checked;
+  else if (d.p != null) cs[+d.p] = Math.min(10, cs[+d.p] + 1);
+  else if (d.m != null) cs[+d.m] = Math.max(0, cs[+d.m] - 1);
+  else if (d.s != null) cs[+d.s] = +d.j;
+  else return;
+  if (b.tagName === 'BUTTON') drawOpts();
+  calcAm();
+};
 $('amOk').onclick = addPicked;
 $('cuX').onclick = () => close('custom');
 for (const id of ['cuK', 'cuP', 'cuF', 'cuC']) $(id).oninput = cuCheck;
@@ -431,6 +495,10 @@ drawConds();
     const man = await (await fetch('data/manifest.json', {cache: 'no-cache'})).json();
     const parts = await Promise.all(Array.from({length: man.parts}, (_, i) => fetch(`data/p${i}.json?v=${man.v}`).then(r => r.json())));
     base = parts.flat();
+    try {
+      const ds = await (await fetch(`data/dishes.json?v=${man.v}`)).json();
+      base = ds.map(d => [d.n, '', d.t[0], d.t[1], d.t[2], d.t[3], 'combo', d.c, d]).concat(base);
+    } catch (e) {}
   } catch (e) { base = []; }
   buildIndex();
   $('baseInfo').textContent = base.length ? `В базе ${base.length.toLocaleString('ru-RU')} продуктов, своих: ${custom.length}.` : 'База продуктов не загрузилась — пока работают только свои продукты.';
