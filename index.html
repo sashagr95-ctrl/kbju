@@ -133,8 +133,8 @@ label input,label select{margin-top:4px;color:var(--ink)}
    <option value="1.725">Высокая: спорт почти каждый день</option>
   </select></label>
   <label style="margin-top:10px">Цель<select id="goal">
-   <option value="loss">Снизить вес</option>
-   <option value="soft">Снизить вес мягко</option>
+   <option value="loss">Снизить вес (дефицит 15%)</option>
+   <option value="soft">Снизить вес мягко (дефицит 10%)</option>
    <option value="keep">Держать вес</option>
    <option value="gain">Набрать мышцы</option>
   </select></label>
@@ -221,13 +221,15 @@ const CONDS = [
   {id: 'age50', t: '50+', m: [30, 30, 40], pr: 2, note: 'Белок чуть выше, чтобы сохранять мышцы.'},
   {id: 'kid', t: 'Болезни почек', m: [15, 35, 50], pr: 5, note: 'При болезнях почек белок обычно ограничивают. Высокобелковые профили отключены — норму белка задаёт нефролог.'}
 ];
-const GOAL = {loss: {k: -0.2, m: [25, 30, 45]}, soft: {k: -0.12, m: [25, 30, 45]}, keep: {k: 0, m: [20, 30, 50]}, gain: {k: 0.1, m: [30, 25, 45]}};
+const GOAL = {loss: {k: -0.15, m: [25, 30, 45]}, soft: {k: -0.1, m: [25, 30, 45]}, keep: {k: 0, m: [20, 30, 50]}, gain: {k: 0.1, m: [30, 25, 45]}};
 
 function norm(p) {
   if (!p) return null;
   const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
-  let kcal = bmr * p.act * (1 + GOAL[p.goal].k);
-  const floor = p.sex === 'm' ? 1500 : 1200;
+  const tdee = bmr * p.act;
+  let kcal = tdee * (1 + GOAL[p.goal].k);
+  // не ниже базового обмена и не ниже 1200/1500
+  const floor = Math.max(p.sex === 'm' ? 1500 : 1200, bmr);
   const floored = kcal < floor;
   kcal = Math.round(Math.max(kcal, floor) / 10) * 10;
   let m = GOAL[p.goal].m, top = -1, notes = [];
@@ -236,7 +238,7 @@ function norm(p) {
   if (manual) m = p.manual;
   if ((p.conds || []).includes('kid') && m[0] > 20 && !manual) m = [15, 35, 50];
   if ((p.conds || []).includes('kid') && (p.conds || []).includes('age50')) notes.push('Конфликт: «50+» просит больше белка, «почки» — меньше. Взяли более осторожный вариант (почки). Обсуди с врачом.');
-  return {kcal, m, p: Math.round(kcal * m[0] / 100 / 4), f: Math.round(kcal * m[1] / 100 / 9), c: Math.round(kcal * m[2] / 100 / 4), floored, notes, manual};
+  return {kcal, m, bmr: Math.round(bmr), tdee: Math.round(tdee), def: Math.round(-GOAL[p.goal].k * 100), p: Math.round(kcal * m[0] / 100 / 4), f: Math.round(kcal * m[1] / 100 / 9), c: Math.round(kcal * m[2] / 100 / 4), floored, notes, manual};
 }
 
 /* ---------- поиск ---------- */
@@ -364,7 +366,8 @@ function drawNorm() {
   $('mHint').textContent = man && man.reduce((a, b) => a + b, 0) !== 100 ? 'Сумма должна быть 100%. Сейчас ' + man.reduce((a, b) => a + b, 0) + '%.' : 'Оставь пустым, чтобы взять соотношение из профиля.';
   if (!n || !p.age || !p.height || !p.weight) { $('normInfo').textContent = 'Заполни возраст, рост и вес.'; return; }
   $('normInfo').innerHTML = `<b>${n.kcal} ккал в день</b> · Б ${n.p} г · Ж ${n.f} г · У ${n.c} г <span class="mut">(${n.m.join('/')}%${n.manual ? ', своё' : ''})</span>` +
-    (n.floored ? '<br>Формула дала меньше безопасного минимума, поставили минимум.' : '') +
+    `<br><span class="mut">Базовый обмен ${n.bmr} → с активностью ${n.tdee}${n.def > 0 ? ' → дефицит ' + n.def + '%' : ''}</span>` +
+    (n.floored ? '<br>Дефицит опустил бы ниже базового обмена, поэтому норма = базовый обмен.' : '') +
     n.notes.map(t => '<br>• ' + esc(t)).join('') + '<br><span class="mut">Это стартовые цифры по стандартной формуле, не назначение диеты.</span>';
 }
 
