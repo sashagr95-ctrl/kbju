@@ -172,6 +172,13 @@ nav button{background:none;font-size:14px;font-weight:600}
 const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
 if (tg) { tg.ready(); tg.expand(); }
 const $ = id => document.getElementById(id);
+// белый список Telegram ID; пустой — пускать всех
+const ALLOWED = [375365224, 399129944];
+const me = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
+if (ALLOWED.length && !ALLOWED.includes(me)) {
+  document.body.innerHTML = '<div class="wrap" style="padding-top:30vh;text-align:center"><h1>Доступ закрыт</h1><p class="mut">Это личный дневник. Открывается только через своего бота в Telegram.</p></div>';
+  throw new Error('not allowed');
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r1 = x => Math.round(x * 10) / 10;
 
