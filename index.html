@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Дневник КБЖУ</title>
+<meta name="claude:search" content="Дневник питания с подсчётом калорий, белков, жиров и углеводов. Человек ищет продукт в базе местного супермаркета, вводит граммы и видит, сколько осталось до дневной нормы. Норма считается по росту, весу, возрасту и цели, с профилями под здоровье. Похоже на FatSecret или Yazio, но проще.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#141613);--card:light-dark(#fff,#1d201b);--ink:light-dark(#1b1d19,#eef0ea);--mut:light-dark(#6c7066,#9ba095);--line:light-dark(#e6e4dd,#2c3029);--main:light-dark(#2f4a2a,#a9c99a);--acc:#c2183c;--p:#3d7bd9;--f:#e3a21a;--c:#6aa84f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;width:100%}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--line)}
+button.pri{background:var(--main);color:var(--bg);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1{font-size:30px;line-height:1.05;margin:0;font-weight:800}
+h2{font-size:18px;margin:22px 0 8px}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+.mut{color:var(--mut);font-size:14px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--main);color:var(--bg);padding:18px 16px 22px}
+.top .wrap{padding:0}
+.ring{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin-top:14px}
+.big{font-size:44px;font-weight:800;line-height:1}
+.bars{display:grid;gap:9px}
+.bar{font-size:14px}
+.bar i{display:block;height:8px;border-radius:5px;background:color-mix(in srgb,var(--bg) 25%,transparent);margin-top:3px;overflow:hidden}
+.bar i b{display:block;height:100%;border-radius:5px}
+.day{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.day button{background:color-mix(in srgb,var(--bg) 18%,transparent);color:var(--bg);min-width:44px;padding:0}
+</style>
+<header class="top" id="today">
+ <div class="wrap">
+  <div class="day"><button id="prev" aria-label="Предыдущий день">‹</button><h1 id="dayT">Сегодня</h1><button id="next" aria-label="Следующий день">›</button></div>
+  <div class="ring">
+   <div><div class="big" id="left">—</div><div style="font-size:14px;opacity:.85" id="leftL">ккал осталось</div></div>
+   <div class="bars" id="bars"></div>
+  </div>
+ </div>
+</header>
+
+<style>
+.meal{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden}
+.meal h3{margin:0;padding:12px 14px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.meal h3 button{min-height:36px;background:var(--main);color:var(--bg);font-weight:600}
+.row{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
+.row .n{font-size:15px}
+.row .k{font-weight:600;white-space:nowrap}
+.x{background:none;min-height:36px;padding:0 8px;color:var(--mut)}
+</style>
+<main class="wrap" id="diary"></main>
+
+<style>
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;padding-bottom:40px}
+.sheet .head{position:sticky;top:0;background:var(--bg);padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;z-index:1}
+.sheet .head b{flex:1;font-size:18px}
+.res{display:grid;grid-template-columns:1fr auto;gap:6px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.res small{display:block;color:var(--mut);font-size:13px}
+.tag{font-size:12px;padding:2px 7px;border-radius:8px;background:var(--line);color:var(--mut);margin-left:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+label{font-size:14px;color:var(--mut);display:block}
+label input,label select{margin-top:4px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);font-size:15px}
+.chips input{width:auto;margin:0}
+.note{background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+</style>
+<section class="sheet hide" id="add">
+ <div class="head"><button id="addX" aria-label="Закрыть">✕</button><b id="addT">Добавить</b></div>
+ <div class="wrap">
+  <input id="q" type="search" placeholder="Название или бренд: творог, Марианна…" autocomplete="off">
+  <div id="res"></div>
+  <div class="mut" id="baseInfo" style="margin-top:12px"></div>
+  <button id="toCustom" style="margin-top:12px;width:100%">+ Нет в базе — добавить свой продукт</button>
+ </div>
+</section>
+
+<section class="sheet hide" id="amount">
+ <div class="head"><button id="amX" aria-label="Назад">‹</button><b>Сколько грамм</b></div>
+ <div class="wrap">
+  <div id="amName" style="font-weight:600;font-size:18px"></div>
+  <div class="mut" id="amPer"></div>
+  <div class="grid2" style="margin-top:14px">
+   <label>Граммы<input id="grams" type="number" inputmode="decimal" min="1" value="100"></label>
+   <label>Приём пищи<select id="meal"></select></label>
+  </div>
+  <div class="note" id="amCalc"></div>
+  <button class="pri" id="amOk" style="width:100%">Добавить в дневник</button>
+ </div>
+</section>
+
+<section class="sheet hide" id="custom">
+ <div class="head"><button id="cuX" aria-label="Назад">‹</button><b>Свой продукт</b></div>
+ <div class="wrap">
+  <p class="mut">Перепиши с этикетки значения на 100 г. Продукт сохранится, и в следующий раз найдётся поиском.</p>
+  <label>Название<input id="cuName" placeholder="Йогурт греческий 2%"></label>
+  <label style="margin-top:10px">Бренд<input id="cuBrand" placeholder="необязательно"></label>
+  <div class="grid4" style="margin-top:10px">
+   <label>Ккал<input id="cuK" type="number" inputmode="decimal"></label>
+   <label>Белки<input id="cuP" type="number" inputmode="decimal"></label>
+   <label>Жиры<input id="cuF" type="number" inputmode="decimal"></label>
+   <label>Углев.<input id="cuC" type="number" inputmode="decimal"></label>
+  </div>
+  <div class="mut" id="cuHint" style="margin-top:6px"></div>
+  <button class="pri" id="cuOk" style="width:100%;margin-top:14px">Сохранить</button>
+ </div>
+</section>
+
+<section class="sheet hide" id="prof">
+ <div class="head"><button id="prX" aria-label="Закрыть">✕</button><b>Моя норма</b></div>
+ <div class="wrap">
+  <div class="grid2">
+   <label>Пол<select id="sex"><option value="f">Женский</option><option value="m">Мужской</option></select></label>
+   <label>Возраст<input id="age" type="number" inputmode="numeric" value="35"></label>
+   <label>Рост, см<input id="height" type="number" inputmode="numeric" value="165"></label>
+   <label>Вес, кг<input id="weight" type="number" inputmode="decimal" value="70"></label>
+  </div>
+  <label style="margin-top:10px">Активность<select id="act">
+   <option value="1.2">Сидячая работа, почти без спорта</option>
+   <option value="1.375">Лёгкая: прогулки, спорт 1–3 раза в неделю</option>
+   <option value="1.55">Средняя: спорт 3–5 раз в неделю</option>
+   <option value="1.725">Высокая: спорт почти каждый день</option>
+  </select></label>
+  <label style="margin-top:10px">Цель<select id="goal">
+   <option value="loss">Снизить вес</option>
+   <option value="soft">Снизить вес мягко</option>
+   <option value="keep">Держать вес</option>
+   <option value="gain">Набрать мышцы</option>
+  </select></label>
+  <h2>Особенности здоровья</h2>
+  <div class="chips" id="conds"></div>
+  <div class="note" id="normInfo"></div>
+  <h2>Своё соотношение БЖУ, %</h2>
+  <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+   <label>Белки<input id="mP" type="number" inputmode="numeric"></label>
+   <label>Жиры<input id="mF" type="number" inputmode="numeric"></label>
+   <label>Углеводы<input id="mC" type="number" inputmode="numeric"></label>
+  </div>
+  <div class="mut" id="mHint" style="margin-top:6px">Оставь пустым, чтобы взять соотношение из профиля.</div>
+  <button class="pri" id="prOk" style="width:100%;margin-top:16px">Сохранить</button>
+ </div>
+</section>
+
+<section class="sheet hide" id="wt">
+ <div class="head"><button id="wtX" aria-label="Закрыть">✕</button><b>Вес</b></div>
+ <div class="wrap">
+  <div class="grid2"><label>Вес сегодня, кг<input id="wIn" type="number" inputmode="decimal"></label><button class="pri" id="wOk" style="align-self:end">Записать</button></div>
+  <svg id="wChart" width="100%" height="220" style="margin-top:16px;display:block"></svg>
+  <div id="wList"></div>
+ </div>
+</section>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{background:none;font-size:14px;font-weight:600}
+</style>
+<nav><button id="nProf">Норма</button><button id="nAdd" class="pri">+ Еда</button><button id="nWt">Вес</button></nav>
+
+<script>
+{
+const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
+if (tg) { tg.ready(); tg.expand(); }
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1 = x => Math.round(x * 10) / 10;
+
+/* ---------- хранилище: облако Telegram, иначе браузер ---------- */
+const store = {
+  get(k) {
+    return new Promise(res => {
+      if (tg && tg.CloudStorage) tg.CloudStorage.getItem(k, (e, v) => res(e ? null : (v || null)));
+      else { try { res(localStorage.getItem('kbju_' + k)); } catch (e) { res(null); } }
+    });
+  },
+  set(k, v) {
+    return new Promise(res => {
+      if (tg && tg.CloudStorage) tg.CloudStorage.setItem(k, v, () => res());
+      else { try { localStorage.setItem('kbju_' + k, v); } catch (e) {} res(); }
+    });
+  },
+  async json(k, def) { const v = await this.get(k); try { return v ? JSON.parse(v) : def; } catch (e) { return def; } },
+  put(k, obj) { return this.set(k, JSON.stringify(obj)); }
+};
+
+/* ---------- данные ---------- */
+let base = [];        // [name, brand, kcal, p, f, c, src, cat]
+let custom = [];      // свои продукты, тот же формат
+let profile = null;
+let day = new Date();
+let entries = [];     // [name, grams, kcal, p, f, c, meal]
+let picked = null;
+let weights = [];
+
+const MEALS = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
+const dkey = d => 'd_' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+/* ---------- профили ---------- */
+const CONDS = [
+  {id: 'ir', t: 'Инсулинорезистентность / СПКЯ', m: [30, 35, 35], pr: 3, note: 'Углеводы снижены. Смотри, чтобы они не уходили все в один приём пищи.'},
+  {id: 'd2', t: 'Диабет 2 типа', m: [25, 40, 35], pr: 4, note: 'Единого соотношения при диабете нет: это стартовые цифры, подбери их с эндокринологом.'},
+  {id: 'chol', t: 'Высокий холестерин', m: null, pr: 0, note: 'Следи за насыщенными жирами (жирное мясо, сливочное масло, выпечка). В базе их пока нет, только общий жир.'},
+  {id: 'bp', t: 'Давление', m: null, pr: 0, note: 'Ограничивай соль. В базе её пока нет.'},
+  {id: 'age50', t: '50+', m: [30, 30, 40], pr: 2, note: 'Белок чуть выше, чтобы сохранять мышцы.'},
+  {id: 'kid', t: 'Болезни почек', m: [15, 35, 50], pr: 5, note: 'При болезнях почек белок обычно ограничивают. Высокобелковые профили отключены — норму белка задаёт нефролог.'}
+];
+const GOAL = {loss: {k: -0.2, m: [25, 30, 45]}, soft: {k: -0.12, m: [25, 30, 45]}, keep: {k: 0, m: [20, 30, 50]}, gain: {k: 0.1, m: [30, 25, 45]}};
+
+function norm(p) {
+  if (!p) return null;
+  const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
+  let kcal = bmr * p.act * (1 + GOAL[p.goal].k);
+  const floor = p.sex === 'm' ? 1500 : 1200;
+  const floored = kcal < floor;
+  kcal = Math.round(Math.max(kcal, floor) / 10) * 10;
+  let m = GOAL[p.goal].m, top = -1, notes = [];
+  for (const c of CONDS) if ((p.conds || []).includes(c.id)) { notes.push(c.note); if (c.m && c.pr > top) { top = c.pr; m = c.m; } }
+  const manual = p.manual && p.manual.length === 3 && p.manual.reduce((a, b) => a + b, 0) === 100;
+  if (manual) m = p.manual;
+  if ((p.conds || []).includes('kid') && m[0] > 20 && !manual) m = [15, 35, 50];
+  if ((p.conds || []).includes('kid') && (p.conds || []).includes('age50')) notes.push('Конфликт: «50+» просит больше белка, «почки» — меньше. Взяли более осторожный вариант (почки). Обсуди с врачом.');
+  return {kcal, m, p: Math.round(kcal * m[0] / 100 / 4), f: Math.round(kcal * m[1] / 100 / 9), c: Math.round(kcal * m[2] / 100 / 4), floored, notes, manual};
+}
+
+/* ---------- поиск ---------- */
+const nz = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/["«»„“”']/g, '').replace(/[^\p{L}\p{N}%.,]+/gu, ' ').trim();
+let index = [];
+function buildIndex() { index = custom.map(x => [x, nz(x[0] + ' ' + (x[1] || '')), 1]).concat(base.map(x => [x, nz(x[0] + ' ' + (x[1] || '')), 0])); }
+function search(q) {
+  const toks = nz(q).split(' ').filter(Boolean);
+  if (!toks.length) return [];
+  const out = [];
+  for (const [x, s, own] of index) {
+    if (toks.every(t => s.includes(t))) {
+      let sc = own ? -3 : 0;
+      if (s.startsWith(toks[0])) sc -= 2;
+      if (x[2] == null) sc += 4;
+      sc += s.length / 60;
+      out.push([sc, x]);
+      if (out.length > 400) break;
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]).slice(0, 40).map(a => a[1]);
+}
+
+/* ---------- отрисовка ---------- */
+function totals() { return entries.reduce((t, e) => [t[0] + e[2], t[1] + e[3], t[2] + e[4], t[3] + e[5]], [0, 0, 0, 0]); }
+function drawTop() {
+  const n = norm(profile), t = totals();
+  const today = dkey(new Date()) === dkey(day);
+  $('dayT').textContent = today ? 'Сегодня' : day.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', weekday: 'short'});
+  if (!n) { $('left').textContent = Math.round(t[0]); $('leftL').textContent = 'ккал съедено · задай норму'; }
+  else { const l = n.kcal - t[0]; $('left').textContent = Math.round(Math.abs(l)); $('leftL').textContent = l >= 0 ? 'ккал осталось из ' + n.kcal : 'ккал сверх нормы ' + n.kcal; }
+  const rows = [['Белки', t[1], n && n.p, 'var(--p)'], ['Жиры', t[2], n && n.f, 'var(--f)'], ['Углеводы', t[3], n && n.c, 'var(--c)']];
+  $('bars').innerHTML = rows.map(([nm, v, max, col]) => `<div class="bar">${nm} <b>${Math.round(v)}</b>${max ? ' / ' + max + ' г' : ' г'}<i><b style="width:${max ? Math.min(100, v / max * 100) : 0}%;background:${col}"></b></i></div>`).join('');
+}
+function drawDiary() {
+  $('diary').innerHTML = MEALS.map((m, mi) => {
+    const list = entries.map((e, i) => [e, i]).filter(([e]) => e[6] === mi);
+    const k = list.reduce((s, [e]) => s + e[2], 0);
+    return `<div class="meal"><h3><span>${m}${k ? ' · ' + Math.round(k) + ' ккал' : ''}</span><button data-add="${mi}">+</button></h3>${list.map(([e, i]) => `<div class="row"><div class="n">${esc(e[0])}<div class="mut">${e[1]} г · Б ${r1(e[3])} · Ж ${r1(e[4])} · У ${r1(e[5])}</div></div><div><span class="k">${Math.round(e[2])}</span><button class="x" data-del="${i}" aria-label="Удалить">✕</button></div></div>`).join('')}</div>`;
+  }).join('') + (profile ? '' : '<div class="note">Начни с кнопки «Норма» внизу: она посчитает, сколько тебе нужно в день.</div>');
+  drawTop();
+}
+async function loadDay() { entries = await store.json(dkey(day), []); drawDiary(); }
+const saveDay = () => store.put(dkey(day), entries);
+
+/* ---------- добавление ---------- */
+let curMeal = 0;
+const open = id => $(id).classList.remove('hide');
+const close = id => $(id).classList.add('hide');
+function openAdd(mi) {
+  curMeal = mi ?? guessMeal(); $('addT').textContent = 'Добавить: ' + MEALS[curMeal].toLowerCase();
+  $('q').value = ''; $('res').innerHTML = ''; open('add'); setTimeout(() => $('q').focus(), 50);
+}
+function guessMeal() { const h = new Date().getHours(); return h < 11 ? 0 : h < 16 ? 1 : h < 21 ? 2 : 3; }
+let shown = [];
+function drawRes() {
+  shown = search($('q').value);
+  $('res').innerHTML = shown.map((x, i) => `<div class="res" data-i="${i}"><div>${esc(x[0])}${x[6] === 'my' ? '<span class="tag">мой</span>' : x[6] === 'gen' ? '<span class="tag">справочник</span>' : ''}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right">${x[2] == null ? '<small>нет КБЖУ</small>' : '<b>' + Math.round(x[2]) + '</b><small>ккал/100 г</small>'}</div></div>`).join('')
+    || ($('q').value.trim() ? '<p class="mut">Ничего не нашлось. Попробуй короче или добавь свой продукт.</p>' : '');
+}
+function pick(x) {
+  if (x[2] == null) { openCustom(x); return; }
+  picked = x; $('amName').textContent = x[0];
+  $('amPer').textContent = `На 100 г: ${Math.round(x[2])} ккал · Б ${x[3]} · Ж ${x[4]} · У ${x[5]}` + (x[6] === 'check' ? ' · цифры на сайте не сходятся, сверь с этикеткой' : '');
+  $('meal').innerHTML = MEALS.map((m, i) => `<option value="${i}"${i === curMeal ? ' selected' : ''}>${m}</option>`).join('');
+  $('grams').value = 100; calcAm(); open('amount'); setTimeout(() => $('grams').select(), 50);
+}
+function calcAm() {
+  const g = +$('grams').value || 0, x = picked; if (!x) return;
+  $('amCalc').textContent = `${g} г = ${Math.round(x[2] * g / 100)} ккал · Б ${r1(x[3] * g / 100)} · Ж ${r1(x[4] * g / 100)} · У ${r1(x[5] * g / 100)}`;
+}
+async function addPicked() {
+  const g = +$('grams').value; if (!g || !picked) return;
+  const x = picked, k = g / 100;
+  entries.push([x[0], g, r1(x[2] * k), r1(x[3] * k), r1(x[4] * k), r1(x[5] * k), +$('meal').value]);
+  await saveDay(); close('amount'); close('add'); drawDiary();
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+}
+
+/* ---------- свой продукт ---------- */
+function openCustom(pref) {
+  $('cuName').value = pref ? pref[0] : $('q').value; $('cuBrand').value = pref ? (pref[1] || '') : '';
+  for (const id of ['cuK', 'cuP', 'cuF', 'cuC']) $(id).value = '';
+  $('cuHint').textContent = ''; open('custom');
+}
+function cuCheck() {
+  const [k, p, f, c] = ['cuK', 'cuP', 'cuF', 'cuC'].map(i => parseFloat(String($(i).value).replace(',', '.')));
+  if ([k, p, f, c].some(isNaN)) { $('cuHint').textContent = ''; return; }
+  const calc = 4 * p + 9 * f + 4 * c;
+  $('cuHint').textContent = Math.abs(calc - k) > Math.max(25, k * 0.2) ? `По Б/Ж/У выходит около ${Math.round(calc)} ккал — проверь цифры.` : 'Цифры сходятся.';
+}
+async function saveCustom() {
+  const v = ['cuK', 'cuP', 'cuF', 'cuC'].map(i => parseFloat(String($(i).value).replace(',', '.')));
+  const name = $('cuName').value.trim();
+  if (!name || v.some(isNaN)) { $('cuHint').textContent = 'Заполни название и все четыре цифры.'; return; }
+  const x = [name, $('cuBrand').value.trim(), v[0], v[1], v[2], v[3], 'my', ''];
+  custom.unshift(x); await saveCustomStore(); buildIndex(); close('custom'); pick(x);
+}
+async function saveCustomStore() {
+  const chunks = []; for (let i = 0; i < custom.length; i += 20) chunks.push(custom.slice(i, i + 20));
+  await store.put('cp_n', chunks.length);
+  for (let i = 0; i < chunks.length; i++) await store.put('cp_' + i, chunks[i]);
+}
+async function loadCustom() {
+  const n = await store.json('cp_n', 0); custom = [];
+  for (let i = 0; i < n; i++) custom = custom.concat(await store.json('cp_' + i, []));
+}
+
+/* ---------- профиль ---------- */
+function drawConds() { $('conds').innerHTML = CONDS.map(c => `<label><input type="checkbox" id="c_${c.id}" value="${c.id}">${c.t}</label>`).join(''); }
+function readProf() {
+  const man = ['mP', 'mF', 'mC'].map(i => parseFloat($(i).value));
+  return {sex: $('sex').value, age: +$('age').value, height: +$('height').value, weight: +$('weight').value, act: +$('act').value, goal: $('goal').value,
+    conds: CONDS.filter(c => $('c_' + c.id).checked).map(c => c.id), manual: man.some(isNaN) ? null : man};
+}
+function fillProf(p) {
+  if (!p) return;
+  $('sex').value = p.sex; $('age').value = p.age; $('height').value = p.height; $('weight').value = p.weight; $('act').value = String(p.act); $('goal').value = p.goal;
+  for (const c of CONDS) $('c_' + c.id).checked = (p.conds || []).includes(c.id);
+  ['mP', 'mF', 'mC'].forEach((id, i) => $(id).value = p.manual ? p.manual[i] : '');
+}
+function drawNorm() {
+  const p = readProf(), n = norm(p);
+  const man = p.manual;
+  $('mHint').textContent = man && man.reduce((a, b) => a + b, 0) !== 100 ? 'Сумма должна быть 100%. Сейчас ' + man.reduce((a, b) => a + b, 0) + '%.' : 'Оставь пустым, чтобы взять соотношение из профиля.';
+  if (!n || !p.age || !p.height || !p.weight) { $('normInfo').textContent = 'Заполни возраст, рост и вес.'; return; }
+  $('normInfo').innerHTML = `<b>${n.kcal} ккал в день</b> · Б ${n.p} г · Ж ${n.f} г · У ${n.c} г <span class="mut">(${n.m.join('/')}%${n.manual ? ', своё' : ''})</span>` +
+    (n.floored ? '<br>Формула дала меньше безопасного минимума, поставили минимум.' : '') +
+    n.notes.map(t => '<br>• ' + esc(t)).join('') + '<br><span class="mut">Это стартовые цифры по стандартной формуле, не назначение диеты.</span>';
+}
+
+/* ---------- вес ---------- */
+function drawWeight() {
+  const svg = $('wChart'), W = svg.clientWidth || 340, H = 220, pad = 30;
+  const pts = weights.slice(-60);
+  $('wList').innerHTML = weights.slice().reverse().slice(0, 15).map(([d, w]) => `<div class="row"><div>${esc(d)}</div><div class="k">${w} кг</div></div>`).join('');
+  if (pts.length < 2) { svg.innerHTML = `<text x="10" y="40" fill="currentColor" font-size="14">Нужно хотя бы два замера</text>`; return; }
+  const ws = pts.map(p => p[1]), mn = Math.min(...ws) - 0.5, mx = Math.max(...ws) + 0.5;
+  const X = i => pad + i * (W - pad - 10) / (pts.length - 1), Y = w => 10 + (mx - w) * (H - 40) / (mx - mn);
+  svg.innerHTML = `<polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="${pts.map((p, i) => X(i) + ',' + Y(p[1])).join(' ')}"/>` +
+    pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p[1])}" r="3" fill="var(--acc)"/>`).join('') +
+    `<text x="0" y="${Y(mx - 0.5) + 4}" font-size="12" fill="var(--mut)">${r1(mx - 0.5)}</text><text x="0" y="${Y(mn + 0.5) + 4}" font-size="12" fill="var(--mut)">${r1(mn + 0.5)}</text>` +
+    `<text x="${pad}" y="${H - 6}" font-size="12" fill="var(--mut)">${esc(pts[0][0])}</text><text x="${W - 10}" y="${H - 6}" font-size="12" fill="var(--mut)" text-anchor="end">${esc(pts[pts.length - 1][0])}</text>`;
+}
+const wChartRO = new ResizeObserver(drawWeight); wChartRO.observe($('wChart'));
+
+/* ---------- события ---------- */
+$('prev').onclick = () => { day.setDate(day.getDate() - 1); loadDay(); };
+$('next').onclick = () => { day.setDate(day.getDate() + 1); loadDay(); };
+$('diary').onclick = async e => {
+  const a = e.target.closest('[data-add]'), d = e.target.closest('[data-del]');
+  if (a) openAdd(+a.dataset.add);
+  if (d) { entries.splice(+d.dataset.del, 1); await saveDay(); drawDiary(); }
+};
+$('nAdd').onclick = () => openAdd();
+$('addX').onclick = () => close('add');
+$('q').oninput = drawRes;
+$('res').onclick = e => { const r = e.target.closest('[data-i]'); if (r) pick(shown[+r.dataset.i]); };
+$('toCustom').onclick = () => openCustom();
+$('amX').onclick = () => close('amount');
+$('grams').oninput = calcAm;
+$('amOk').onclick = addPicked;
+$('cuX').onclick = () => close('custom');
+for (const id of ['cuK', 'cuP', 'cuF', 'cuC']) $(id).oninput = cuCheck;
+$('cuOk').onclick = saveCustom;
+$('nProf').onclick = () => { fillProf(profile); drawNorm(); open('prof'); };
+$('prX').onclick = () => close('prof');
+$('prof').oninput = drawNorm;
+$('prOk').onclick = async () => { profile = readProf(); await store.put('profile', profile); close('prof'); drawDiary(); };
+$('nWt').onclick = () => { $('wIn').value = weights.length ? weights[weights.length - 1][1] : (profile ? profile.weight : ''); open('wt'); drawWeight(); };
+$('wtX').onclick = () => close('wt');
+$('wOk').onclick = async () => {
+  const w = parseFloat(String($('wIn').value).replace(',', '.')); if (!w) return;
+  const d = new Date().toLocaleDateString('ru-RU');
+  weights = weights.filter(x => x[0] !== d); weights.push([d, w]);
+  await store.put('w', weights);
+  if (profile) { profile.weight = w; await store.put('profile', profile); }
+  drawWeight(); drawTop();
+};
+
+/* ---------- старт ---------- */
+drawConds();
+(async () => {
+  profile = await store.json('profile', null);
+  weights = await store.json('w', []);
+  await loadCustom();
+  await loadDay();
+  try {
+    const man = await (await fetch('data/manifest.json', {cache: 'no-cache'})).json();
+    const parts = await Promise.all(Array.from({length: man.parts}, (_, i) => fetch(`data/p${i}.json?v=${man.v}`).then(r => r.json())));
+    base = parts.flat();
+  } catch (e) { base = []; }
+  buildIndex();
+  $('baseInfo').textContent = base.length ? `В базе ${base.length.toLocaleString('ru-RU')} продуктов, своих: ${custom.length}.` : 'База продуктов не загрузилась — пока работают только свои продукты.';
+})();
+}
+</script>
+</body>
+</html>
