@@ -296,13 +296,13 @@ function guessMeal() { const h = new Date().getHours(); return h < 11 ? 0 : h < 
 let shown = [];
 function drawRes() {
   shown = search($('q').value);
-  $('res').innerHTML = shown.map((x, i) => `<div class="res" data-i="${i}"><div>${esc(x[0])}${x[6] === 'my' ? '<span class="tag">мой</span>' : x[6] === 'gen' ? '<span class="tag">справочник</span>' : ''}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right">${x[2] == null ? '<small>нет КБЖУ</small>' : '<b>' + Math.round(x[2]) + '</b><small>ккал/100 г</small>'}</div></div>`).join('')
+  $('res').innerHTML = shown.map((x, i) => `<div class="res" data-i="${i}"><div>${esc(x[0])}${x[6] === 'my' ? '<span class="tag">мой</span>' : x[6] === 'gen' ? '<span class="tag">справочник</span>' : x[6] === 'dish' ? '<span class="tag">примерно</span>' : ''}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right">${x[2] == null ? '<small>нет КБЖУ</small>' : '<b>' + Math.round(x[2]) + '</b><small>ккал/100 г</small>'}</div></div>`).join('')
     || ($('q').value.trim() ? '<p class="mut">Ничего не нашлось. Попробуй короче или добавь свой продукт.</p>' : '');
 }
 function pick(x) {
   if (x[2] == null) { openCustom(x); return; }
   picked = x; $('amName').textContent = x[0];
-  $('amPer').textContent = `На 100 г: ${Math.round(x[2])} ккал · Б ${x[3]} · Ж ${x[4]} · У ${x[5]}` + (x[6] === 'check' ? ' · цифры на сайте не сходятся, сверь с этикеткой' : '');
+  $('amPer').textContent = `На 100 г: ${Math.round(x[2])} ккал · Б ${x[3]} · Ж ${x[4]} · У ${x[5]}` + (x[6] === 'check' ? ' · цифры на сайте не сходятся, сверь с этикеткой' : x[6] === 'dish' ? ' · примерные цифры: рецепты и порции у всех разные' : '');
   $('meal').innerHTML = MEALS.map((m, i) => `<option value="${i}"${i === curMeal ? ' selected' : ''}>${m}</option>`).join('');
   $('grams').value = 100; calcAm(); open('amount'); setTimeout(() => $('grams').select(), 50);
 }
