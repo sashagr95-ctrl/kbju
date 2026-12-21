@@ -86,6 +86,9 @@ label input,label select{margin-top:4px;color:var(--ink)}
 .step{display:flex;align-items:center;gap:6px}
 .step button{min-width:40px;min-height:38px;padding:0}
 .step b{min-width:22px;text-align:center}
+.kb{display:grid;grid-template-columns:86px 1fr 44px;gap:8px;align-items:center;font-size:13px;padding:2px 0}
+.kb i{display:block;height:10px;border-radius:5px;background:var(--main)}
+.kb i.over{background:var(--acc)}
 .note{background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 </style>
 <section class="sheet hide" id="add">
@@ -162,6 +165,11 @@ label input,label select{margin-top:4px;color:var(--ink)}
   </div>
   <div class="mut" id="mHint" style="margin-top:6px">Оставь пустым, чтобы взять соотношение из профиля.</div>
   <button class="pri" id="prOk" style="width:100%;margin-top:16px">Сохранить</button>
+  <h2>Перенести историю</h2>
+  <p class="mut">Вставь код, который подготовил Claude из старого дневника. Итоги дней и вес добавятся в историю; дни, которые ты уже вела здесь, не затрутся.</p>
+  <textarea id="impTxt" rows="4" style="width:100%;font:14px/1.4 monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink)" placeholder="{&quot;h&quot;:…}"></textarea>
+  <button id="impOk" style="width:100%;margin-top:8px">Импортировать</button>
+  <div class="mut" id="impMsg" style="margin-top:6px"></div>
  </div>
 </section>
 
@@ -171,6 +179,9 @@ label input,label select{margin-top:4px;color:var(--ink)}
   <div class="grid2"><label>Вес сегодня, кг<input id="wIn" type="number" inputmode="decimal"></label><button class="pri" id="wOk" style="align-self:end">Записать</button></div>
   <svg id="wChart" width="100%" height="220" style="margin-top:16px;display:block"></svg>
   <div id="wList"></div>
+  <h2>Калории по дням</h2>
+  <div class="mut" id="kInfo"></div>
+  <div id="kBars"></div>
  </div>
 </section>
 
@@ -279,7 +290,7 @@ function search(q) {
 }
 
 /* ---------- отрисовка ---------- */
-function totals() { return entries.reduce((t, e) => [t[0] + e[2], t[1] + e[3], t[2] + e[4], t[3] + e[5]], [0, 0, 0, 0]); }
+function totals() { if (!entries.length && hist) return hist.slice(0, 4); return entries.reduce((t, e) => [t[0] + e[2], t[1] + e[3], t[2] + e[4], t[3] + e[5]], [0, 0, 0, 0]); }
 function drawTop() {
   const n = norm(profile), t = totals();
   const today = dkey(new Date()) === dkey(day);
@@ -294,10 +305,17 @@ function drawDiary() {
     const list = entries.map((e, i) => [e, i]).filter(([e]) => e[6] === mi);
     const k = list.reduce((s, [e]) => s + e[2], 0);
     return `<div class="meal"><h3><span>${m}${k ? ' · ' + Math.round(k) + ' ккал' : ''}</span><button data-add="${mi}">+</button></h3>${list.map(([e, i]) => `<div class="row" data-ed="${i}"><div class="n">${esc(e[0])}<div class="mut">${e[1]} г · Б ${r1(e[3])} · Ж ${r1(e[4])} · У ${r1(e[5])}</div></div><div><span class="k">${Math.round(e[2])}</span><button class="x" data-del="${i}" aria-label="Удалить">✕</button></div></div>`).join('')}</div>`;
-  }).join('') + (profile ? '' : '<div class="note">Начни с кнопки «Норма» внизу: она посчитает, сколько тебе нужно в день.</div>');
+  }).join('') + (!entries.length && hist ? `<div class="note"><b>Итог дня из старого дневника:</b> ${Math.round(hist[0])} ккал · Б ${Math.round(hist[1])} · Ж ${Math.round(hist[2])} · У ${Math.round(hist[3])}</div>` : '') + (profile ? '' : '<div class="note">Начни с кнопки «Норма» внизу: она посчитает, сколько тебе нужно в день.</div>');
   drawTop();
 }
-async function loadDay() { entries = await store.json(dkey(day), []); drawDiary(); }
+let hist = null;
+const mkey = d => 'h_' + dkey(d).slice(2, 9);
+async function loadDay() {
+  entries = await store.json(dkey(day), []);
+  const h = await store.json(mkey(day), {});
+  hist = h[dkey(day).slice(10)] || null;
+  drawDiary();
+}
 const saveDay = () => store.put(dkey(day), entries);
 
 /* ---------- добавление ---------- */
@@ -494,7 +512,7 @@ $('nProf').onclick = () => { fillProf(profile); drawNorm(); open('prof'); };
 $('prX').onclick = () => close('prof');
 $('prof').oninput = drawNorm;
 $('prOk').onclick = async () => { profile = readProf(); await store.put('profile', profile); close('prof'); drawDiary(); };
-$('nWt').onclick = () => { $('wIn').value = weights.length ? weights[weights.length - 1][1] : (profile ? profile.weight : ''); open('wt'); drawWeight(); };
+$('nWt').onclick = () => { $('wIn').value = weights.length ? weights[weights.length - 1][1] : (profile ? profile.weight : ''); open('wt'); drawWeight(); drawStats(); };
 $('wtX').onclick = () => close('wt');
 $('wOk').onclick = async () => {
   const w = parseFloat(String($('wIn').value).replace(',', '.')); if (!w) return;
@@ -504,6 +522,43 @@ $('wOk').onclick = async () => {
   if (profile) { profile.weight = w; await store.put('profile', profile); }
   drawWeight(); drawTop();
 };
+
+/* ---------- импорт истории ---------- */
+const pd = s => { const [d, m, y] = s.split('.'); return y + m + d; };
+$('impOk').onclick = async () => {
+  let data;
+  try { data = JSON.parse($('impTxt').value.trim()); } catch (e) { $('impMsg').textContent = 'Код не читается — скопируй его целиком.'; return; }
+  let nd = 0, nw = 0;
+  const byM = {};
+  for (const [date, v] of Object.entries(data.h || {})) { (byM[date.slice(0, 7)] ||= {})[date.slice(8)] = v; }
+  for (const [m, days] of Object.entries(byM)) {
+    const key = 'h_' + m, cur = await store.json(key, {});
+    Object.assign(cur, days); nd += Object.keys(days).length;
+    await store.put(key, cur);
+  }
+  for (const [d, w] of data.w || []) { if (!weights.some(x => x[0] === d)) { weights.push([d, w]); nw++; } }
+  weights.sort((a, b) => pd(a[0]).localeCompare(pd(b[0])));
+  await store.put('w', weights);
+  $('impMsg').textContent = `Готово: дней ${nd}, взвешиваний ${nw}.`;
+  $('impTxt').value = '';
+  loadDay();
+};
+async function drawStats() {
+  const n = norm(profile), rows = [], d = new Date();
+  const months = {};
+  for (let i = 0; i < 45; i++) {
+    const k = dkey(d), mk = mkey(d);
+    if (!(mk in months)) months[mk] = await store.json(mk, {});
+    const e = await store.json(k, []);
+    const kc = e.length ? e.reduce((s, x) => s + x[2], 0) : (months[mk][k.slice(10)] || [null])[0];
+    if (kc != null) rows.push([d.toLocaleDateString('ru-RU', {day: 'numeric', month: 'short'}), kc]);
+    d.setDate(d.getDate() - 1);
+  }
+  if (!rows.length) { $('kInfo').textContent = 'Пока нет данных.'; $('kBars').innerHTML = ''; return; }
+  const avg = rows.reduce((s, r) => s + r[1], 0) / rows.length, mx = Math.max(...rows.map(r => r[1]), n ? n.kcal : 0);
+  $('kInfo').textContent = `Последние ${rows.length} дн. с записями · в среднем ${Math.round(avg)} ккал` + (n ? ` · норма ${n.kcal}` : '');
+  $('kBars').innerHTML = rows.map(([t, k]) => `<div class="kb"><span>${esc(t)}</span><i class="${n && k > n.kcal ? 'over' : ''}" style="width:${k / mx * 100}%"></i><b>${Math.round(k)}</b></div>`).join('');
+}
 
 /* ---------- старт ---------- */
 drawConds();
