@@ -546,7 +546,7 @@ $('impOk').onclick = async () => {
 async function drawStats() {
   const n = norm(profile), rows = [], d = new Date();
   const months = {};
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 70; i++) {
     const k = dkey(d), mk = mkey(d);
     if (!(mk in months)) months[mk] = await store.json(mk, {});
     const e = await store.json(k, []);
