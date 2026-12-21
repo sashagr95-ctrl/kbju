@@ -98,6 +98,7 @@ label input,label select{margin-top:4px;color:var(--ink)}
   <div id="res"></div>
   <div class="mut" id="baseInfo" style="margin-top:12px"></div>
   <button id="toCustom" style="margin-top:12px;width:100%">+ Нет в базе — добавить свой продукт</button>
+  <button id="toRecipe" style="margin-top:8px;width:100%">+ Посчитать своё блюдо по рецепту</button>
  </div>
 </section>
 
@@ -130,6 +131,20 @@ label input,label select{margin-top:4px;color:var(--ink)}
   </div>
   <div class="mut" id="cuHint" style="margin-top:6px"></div>
   <button class="pri" id="cuOk" style="width:100%;margin-top:14px">Сохранить</button>
+ </div>
+</section>
+
+<section class="sheet hide" id="recipe">
+ <div class="head"><button id="rcX" aria-label="Назад">‹</button><b>Блюдо по рецепту</b></div>
+ <div class="wrap">
+  <label>Название блюда<input id="rcName" placeholder="Салат с тунцом"></label>
+  <h2>Что положила</h2>
+  <div id="rcList"></div>
+  <input id="rcQ" type="search" placeholder="Добавить ингредиент: капуста, тунец…" autocomplete="off" style="margin-top:8px">
+  <div id="rcRes"></div>
+  <label style="margin-top:14px">Вес готового блюда, г <span class="mut">(если взвесила после готовки)</span><input id="rcCooked" type="number" inputmode="decimal" placeholder="необязательно"></label>
+  <div class="note" id="rcSum">Добавь ингредиенты — посчитаю на всё блюдо и на 100 г.</div>
+  <button class="pri" id="rcOk" style="width:100%">Сохранить блюдо в мои продукты</button>
  </div>
 </section>
 
@@ -425,6 +440,47 @@ async function loadCustom() {
   const n = await store.json('cp_n', 0); custom = [];
   for (let i = 0; i < n; i++) custom = custom.concat(await store.json('cp_' + i, []));
 }
+
+/* ---------- блюдо по рецепту ---------- */
+let rc = [], rcShown = [];
+function openRecipe() { rc = []; $('rcName').value = ''; $('rcCooked').value = ''; $('rcQ').value = ''; $('rcRes').innerHTML = ''; drawRc(); open('recipe'); }
+function rcTotal() {
+  const t = [0, 0, 0, 0, 0];
+  for (const [x, g] of rc) { for (let i = 0; i < 4; i++) t[i] += (x[2 + i] || 0) * g / 100; t[4] += g; }
+  return t;
+}
+function drawRc() {
+  $('rcList').innerHTML = rc.map(([x, g], i) => `<div class="row"><div class="n">${esc(x[0])}<div class="mut">${Math.round(x[2] * g / 100)} ккал</div></div><div class="step"><input type="number" inputmode="decimal" data-rg="${i}" value="${g}" style="width:84px;padding:8px"> г<button class="x" data-rd="${i}" aria-label="Убрать">✕</button></div></div>`).join('') || '<p class="mut">Пока пусто.</p>';
+  rcCalc();
+}
+function rcCalc() {
+  const t = rcTotal(), cooked = parseFloat(String($('rcCooked').value).replace(',', '.')) || t[4];
+  if (!rc.length) { $('rcSum').textContent = 'Добавь ингредиенты — посчитаю на всё блюдо и на 100 г.'; return; }
+  const k = 100 / cooked;
+  $('rcSum').innerHTML = `<b>Всё блюдо</b> (${Math.round(t[4])} г продуктов${cooked !== t[4] ? ', готового ' + Math.round(cooked) + ' г' : ''}): ${Math.round(t[0])} ккал · Б ${r1(t[1])} · Ж ${r1(t[2])} · У ${r1(t[3])}<br><b>На 100 г:</b> ${Math.round(t[0] * k)} ккал · Б ${r1(t[1] * k)} · Ж ${r1(t[2] * k)} · У ${r1(t[3] * k)}`;
+}
+$('toRecipe').onclick = () => { close('add'); openRecipe(); };
+$('rcX').onclick = () => close('recipe');
+$('rcQ').oninput = () => {
+  rcShown = search($('rcQ').value).filter(x => x[6] !== 'combo' && x[2] != null).slice(0, 15);
+  $('rcRes').innerHTML = rcShown.map((x, i) => `<div class="res" data-ri="${i}"><div>${esc(x[0])}<small>${esc(x[1] || x[7] || '')}</small></div><div style="text-align:right"><b>${Math.round(x[2])}</b><small>ккал/100 г</small></div></div>`).join('');
+};
+$('rcRes').onclick = e => {
+  const r = e.target.closest('[data-ri]'); if (!r) return;
+  rc.push([rcShown[+r.dataset.ri], 100]); $('rcQ').value = ''; $('rcRes').innerHTML = ''; drawRc();
+  const inp = $('rcList').querySelector(`[data-rg="${rc.length - 1}"]`); if (inp) { inp.focus(); inp.select(); }
+};
+$('rcList').oninput = e => { const i = e.target.dataset.rg; if (i != null) { rc[+i][1] = parseFloat(String(e.target.value).replace(',', '.')) || 0; rcCalc(); } };
+$('rcList').onclick = e => { const d = e.target.closest('[data-rd]'); if (d) { rc.splice(+d.dataset.rd, 1); drawRc(); } };
+$('rcCooked').oninput = rcCalc;
+$('rcOk').onclick = async () => {
+  const name = $('rcName').value.trim();
+  if (!name || !rc.length) { $('rcSum').textContent = 'Нужны название и хотя бы один ингредиент.'; return; }
+  const t = rcTotal(), cooked = parseFloat(String($('rcCooked').value).replace(',', '.')) || t[4], k = 100 / cooked;
+  const x = [name, 'мой рецепт', Math.round(t[0] * k), r1(t[1] * k), r1(t[2] * k), r1(t[3] * k), 'my', ''];
+  custom = custom.filter(c => c[0] !== name); custom.unshift(x);
+  await saveCustomStore(); buildIndex(); close('recipe'); pick(x);
+};
 
 /* ---------- профиль ---------- */
 function drawConds() { $('conds').innerHTML = CONDS.map(c => `<label><input type="checkbox" id="c_${c.id}" value="${c.id}">${c.t}</label>`).join(''); }
