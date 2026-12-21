@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Собирает app/products.json из сбора Yerevan City и базовой таблицы."""
 import json
+import re
 from pathlib import Path
 
 from generic_foods import GENERIC
@@ -37,6 +38,9 @@ def main():
             name = (r.get("name") or "").strip()
             if not name or name in seen or name in extra_names:
                 continue
+            # масла берём из справочника, а не десятки брендовых позиций
+            if re.match(r"^(масло|спред)\b", name.lower()) or "масл" in (r.get("subcategory") or "").lower() and "маслин" not in name.lower():
+                continue
             seen.add(name)
             brand = r.get("brand") or ""
             cat = r.get("subcategory") or r.get("category") or ""
@@ -49,8 +53,7 @@ def main():
                 rows.append([name, brand, round(o["kcal"], 1), round(o["protein"], 1), round(o["fat"], 1), round(o["carbs"], 1), "off", cat])
                 from_off += 1
             else:
-                rows.append([name, brand, None, None, None, None, "yc", cat])
-                without += 1
+                without += 1  # без КБЖУ в базу не берём — только мешают в поиске
     # своё — в конец, чтобы при докачке менялись только последние файлы
     rows += [[n, "", k, p, f, c, "gen", "Базовые продукты"] for n, k, p, f, c in GENERIC]
     rows += [[n, b, k, p, f, c, "ext", "Добавлено по запросу"] for n, b, k, p, f, c, _ in EXTRAS]
