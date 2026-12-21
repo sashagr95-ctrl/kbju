@@ -6,6 +6,7 @@ from pathlib import Path
 from generic_foods import GENERIC
 from extras import EXTRAS
 from local_dishes import LOCAL
+from my_dishes import MINE
 from yerevan_city_scraper import check_kcal
 
 HERE = Path(__file__).resolve().parent
@@ -54,6 +55,7 @@ def main():
     rows += [[n, "", k, p, f, c, "gen", "Базовые продукты"] for n, k, p, f, c in GENERIC]
     rows += [[n, b, k, p, f, c, "ext", "Добавлено по запросу"] for n, b, k, p, f, c, _ in EXTRAS]
     rows += [[n, "", round(4 * p + 9 * f + 4 * c), p, f, c, "dish", "Местное / готовые блюда"] for n, p, f, c in LOCAL]
+    rows += [[n, "", k, p, f, c, "my", "Мои блюда"] for n, k, p, f, c in MINE]
     OUT.mkdir(parents=True, exist_ok=True)
     for f in OUT.glob("p*.json"):
         f.unlink()
