@@ -55,6 +55,7 @@ h2{font-size:18px;margin:22px 0 8px}
 .meal h3 button{min-height:36px;background:var(--main);color:var(--bg);font-weight:600}
 .row{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .row .n{font-size:15px}
+.row[data-ed]{cursor:pointer}
 .row .k{font-weight:600;white-space:nowrap}
 .x{background:none;min-height:36px;padding:0 8px;color:var(--mut)}
 </style>
@@ -289,7 +290,7 @@ function drawDiary() {
   $('diary').innerHTML = MEALS.map((m, mi) => {
     const list = entries.map((e, i) => [e, i]).filter(([e]) => e[6] === mi);
     const k = list.reduce((s, [e]) => s + e[2], 0);
-    return `<div class="meal"><h3><span>${m}${k ? ' · ' + Math.round(k) + ' ккал' : ''}</span><button data-add="${mi}">+</button></h3>${list.map(([e, i]) => `<div class="row"><div class="n">${esc(e[0])}<div class="mut">${e[1]} г · Б ${r1(e[3])} · Ж ${r1(e[4])} · У ${r1(e[5])}</div></div><div><span class="k">${Math.round(e[2])}</span><button class="x" data-del="${i}" aria-label="Удалить">✕</button></div></div>`).join('')}</div>`;
+    return `<div class="meal"><h3><span>${m}${k ? ' · ' + Math.round(k) + ' ккал' : ''}</span><button data-add="${mi}">+</button></h3>${list.map(([e, i]) => `<div class="row" data-ed="${i}"><div class="n">${esc(e[0])}<div class="mut">${e[1]} г · Б ${r1(e[3])} · Ж ${r1(e[4])} · У ${r1(e[5])}</div></div><div><span class="k">${Math.round(e[2])}</span><button class="x" data-del="${i}" aria-label="Удалить">✕</button></div></div>`).join('')}</div>`;
   }).join('') + (profile ? '' : '<div class="note">Начни с кнопки «Норма» внизу: она посчитает, сколько тебе нужно в день.</div>');
   drawTop();
 }
@@ -313,6 +314,7 @@ function drawRes() {
 }
 function pick(x) {
   if (x[2] == null) { openCustom(x); return; }
+  editIdx = null; $('amOk').textContent = 'Добавить в дневник';
   picked = x; $('amName').textContent = x[0];
   combo = x[6] === 'combo' ? x[8] : null;
   $('amH').textContent = combo ? 'Как приготовлено' : 'Сколько грамм';
@@ -365,6 +367,9 @@ async function addPicked() {
     const [t, names] = comboTotal();
     const nm = x[0].replace(' (конструктор)', '') + (names.length ? ' (' + names.join(', ') + ')' : '') + (g !== 1 ? ' ×' + g : '');
     entries.push([nm, Math.round(t[4] * g), r1(t[0] * g), r1(t[1] * g), r1(t[2] * g), r1(t[3] * g), +$('meal').value]);
+  } else if (editIdx != null) {
+    entries[editIdx] = [x[0], g, r1(x[2] * k), r1(x[3] * k), r1(x[4] * k), r1(x[5] * k), +$('meal').value];
+    editIdx = null;
   } else
   entries.push([x[0], g, r1(x[2] * k), r1(x[3] * k), r1(x[4] * k), r1(x[5] * k), +$('meal').value]);
   await saveDay(); close('amount'); close('add'); drawDiary();
@@ -445,8 +450,21 @@ $('next').onclick = () => { day.setDate(day.getDate() + 1); loadDay(); };
 $('diary').onclick = async e => {
   const a = e.target.closest('[data-add]'), d = e.target.closest('[data-del]');
   if (a) openAdd(+a.dataset.add);
-  if (d) { entries.splice(+d.dataset.del, 1); await saveDay(); drawDiary(); }
+  if (d) { entries.splice(+d.dataset.del, 1); await saveDay(); drawDiary(); return; }
+  const r = e.target.closest('[data-ed]');
+  if (r) editEntry(+r.dataset.ed);
 };
+let editIdx = null;
+function editEntry(i) {
+  const e = entries[i], g = e[1] || 1;
+  // пересчитываем на 100 г из того, что записано, — так меняется только вес
+  pick([e[0], '', e[2] / g * 100, r1(e[3] / g * 100), r1(e[4] / g * 100), r1(e[5] / g * 100), 'edit', '']);
+  editIdx = i;
+  $('amH').textContent = 'Изменить';
+  $('amPer').textContent = 'Поменяй вес — калории пересчитаются. Сейчас записано ' + g + ' г.';
+  $('grams').value = g; curMeal = e[6];
+  $('meal').value = String(e[6]); $('amOk').textContent = 'Сохранить'; calcAm();
+}
 $('nAdd').onclick = () => openAdd();
 $('addX').onclick = () => close('add');
 $('q').oninput = drawRes;
