@@ -169,6 +169,7 @@ label input,label select{margin-top:4px;color:var(--ink)}
    <option value="keep">Держать вес</option>
    <option value="gain">Набрать мышцы</option>
   </select></label>
+  <label class="chips" style="margin-top:12px"><label><input type="checkbox" id="cycleOn">Показывать вкладку «Цикл» (КОК и месячные)</label></label>
   <h2>Особенности здоровья</h2>
   <div class="chips" id="conds"></div>
   <div class="note" id="normInfo"></div>
@@ -188,6 +189,44 @@ label input,label select{margin-top:4px;color:var(--ink)}
  </div>
 </section>
 
+<style>
+.pill{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:4px 0 14px}
+.pill .bigt{font-size:28px;font-weight:800;line-height:1.1}
+.pill button{margin-top:12px;width:100%}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal .wd{font-size:12px;color:var(--mut)}
+.cal .d{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:14px;position:relative;cursor:pointer;border:2px solid transparent}
+.cal .d.p{border-color:color-mix(in srgb,var(--main) 55%,transparent)}
+.cal .d.br{background:color-mix(in srgb,var(--mut) 14%,transparent)}
+.cal .d.b{background:#e2597a;color:#fff}
+.cal .d.t::after{content:'';position:absolute;bottom:3px;width:6px;height:6px;border-radius:50%;background:var(--main)}
+.cal .d.b.t::after{background:#fff}
+.cal .d.today{font-weight:800;outline:2px solid var(--acc);outline-offset:1px}
+.cal .d.ns{border-color:var(--acc);border-style:dashed}
+#cy .day button{background:var(--line);color:var(--ink)}
+.leg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mut);margin:10px 0}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+</style>
+<section class="sheet hide" id="cy">
+ <div class="head"><button id="cyX" aria-label="Закрыть">✕</button><b>Цикл</b></div>
+ <div class="wrap">
+  <div class="pill" id="cyCard"></div>
+  <div class="day" style="margin:6px 0 10px"><button id="cyPrev" aria-label="Предыдущий месяц">‹</button><b id="cyMonth"></b><button id="cyNext" aria-label="Следующий месяц">›</button></div>
+  <div class="opts"><div class="seg" id="cyMode"><button data-m="b" class="on">Тап = кровотечение</button><button data-m="t">Тап = таблетка выпита</button></div></div>
+  <div class="cal" id="cyCal"></div>
+  <div class="leg"><span><i style="border:2px solid var(--main)"></i>дни таблеток</span><span><i style="background:color-mix(in srgb,var(--mut) 25%,transparent)"></i>перерыв</span><span><i style="background:#e2597a"></i>кровотечение</span><span><i style="background:var(--main);width:6px;height:6px"></i>выпила</span><span><i style="border:2px dashed var(--acc)"></i>новая пачка</span></div>
+  <h2>Настройки КОК</h2>
+  <div class="grid2">
+   <label>Препарат<input id="cyName" placeholder="Ярина"></label>
+   <label>Начало текущей пачки<input id="cyStart" type="date"></label>
+   <label>Таблеток в пачке<input id="cyAct" type="number" inputmode="numeric" value="21"></label>
+   <label>Дней перерыва<input id="cyBrk" type="number" inputmode="numeric" value="7"></label>
+  </div>
+  <button class="pri" id="cySave" style="width:100%;margin-top:10px">Сохранить</button>
+  <p class="mut">Если пачку начала не по графику, поставь новую дату начала — дальше всё посчитается от неё, а прошлые пачки останутся в календаре.</p>
+ </div>
+</section>
+
 <section class="sheet hide" id="wt">
  <div class="head"><button id="wtX" aria-label="Закрыть">✕</button><b>Вес</b></div>
  <div class="wrap">
@@ -204,7 +243,7 @@ label input,label select{margin-top:4px;color:var(--ink)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav button{background:none;font-size:14px;font-weight:600}
 </style>
-<nav><button id="nProf">Норма</button><button id="nAdd" class="pri">+ Еда</button><button id="nWt">Вес</button></nav>
+<nav id="nav"><button id="nProf">Норма</button><button id="nAdd" class="pri">+ Еда</button><button id="nWt">Вес</button><button id="nCy" class="hide">Цикл</button></nav>
 
 <script>
 {
@@ -487,12 +526,13 @@ function drawConds() { $('conds').innerHTML = CONDS.map(c => `<label><input type
 function readProf() {
   const man = ['mP', 'mF', 'mC'].map(i => parseFloat($(i).value));
   return {sex: $('sex').value, age: +$('age').value, height: +$('height').value, weight: +$('weight').value, act: +$('act').value, goal: $('goal').value,
-    conds: CONDS.filter(c => $('c_' + c.id).checked).map(c => c.id), manual: man.some(isNaN) ? null : man};
+    conds: CONDS.filter(c => $('c_' + c.id).checked).map(c => c.id), manual: man.some(isNaN) ? null : man, cycleOn: $('cycleOn').checked};
 }
 function fillProf(p) {
   if (!p) return;
   $('sex').value = p.sex; $('age').value = p.age; $('height').value = p.height; $('weight').value = p.weight; $('act').value = String(p.act); $('goal').value = p.goal;
   for (const c of CONDS) $('c_' + c.id).checked = (p.conds || []).includes(c.id);
+  $('cycleOn').checked = !!p.cycleOn;
   ['mP', 'mF', 'mC'].forEach((id, i) => $(id).value = p.manual ? p.manual[i] : '');
 }
 function drawNorm() {
@@ -567,7 +607,7 @@ $('cuOk').onclick = saveCustom;
 $('nProf').onclick = () => { fillProf(profile); drawNorm(); open('prof'); };
 $('prX').onclick = () => close('prof');
 $('prof').oninput = drawNorm;
-$('prOk').onclick = async () => { profile = readProf(); await store.put('profile', profile); close('prof'); drawDiary(); };
+$('prOk').onclick = async () => { profile = readProf(); await store.put('profile', profile); close('prof'); drawDiary(); drawNav(); };
 $('nWt').onclick = () => { $('wIn').value = weights.length ? weights[weights.length - 1][1] : (profile ? profile.weight : ''); open('wt'); drawWeight(); drawStats(); };
 $('wtX').onclick = () => close('wt');
 $('wOk').onclick = async () => {
@@ -577,6 +617,90 @@ $('wOk').onclick = async () => {
   await store.put('w', weights);
   if (profile) { profile.weight = w; await store.put('profile', profile); }
   drawWeight(); drawTop();
+};
+
+/* ---------- цикл ---------- */
+let cy = {starts: [], act: 21, brk: 7, name: ''}, cyM = new Date(), cyMode = 'b', cyMon = {};
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fromIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const dayDiff = (a, b) => Math.round((fromIso(iso(a)) - fromIso(iso(b))) / 864e5);
+function drawNav() {
+  const on = !!(profile && profile.cycleOn);
+  $('nCy').classList.toggle('hide', !on);
+  $('nav').style.gridTemplateColumns = on ? 'repeat(4,1fr)' : 'repeat(3,1fr)';
+}
+function pillDay(d) {
+  // [номер дня цикла от 0, начало этой пачки] по последнему старту не позже даты
+  const ss = cy.starts.filter(s => s <= iso(d)).sort();
+  if (!ss.length) return null;
+  const s0 = fromIso(ss[ss.length - 1]), len = cy.act + cy.brk;
+  const n = dayDiff(d, s0), k = Math.floor(n / len);
+  const start = new Date(s0); start.setDate(start.getDate() + k * len);
+  return {i: n % len, start};
+}
+const cmKey = d => 'c_' + iso(d).slice(0, 7);
+async function cmGet(d) { const k = cmKey(d); if (!(k in cyMon)) cyMon[k] = await store.json(k, {t: [], b: []}); return cyMon[k]; }
+async function cmToggle(d, f) {
+  if (f === 't' && (!cy.tf || iso(d) < cy.tf)) { cy.tf = iso(d); await store.put('cy', cy); }
+  const m = await cmGet(d), day = d.getDate(), a = m[f], i = a.indexOf(day);
+  if (i >= 0) a.splice(i, 1); else a.push(day);
+  await store.put(cmKey(d), m);
+}
+const fmt = d => d.toLocaleDateString('ru-RU', {weekday: 'short', day: 'numeric', month: 'long'});
+async function drawCycle() {
+  const today = new Date(), pd = pillDay(today), m = await cmGet(today), name = esc(cy.name || 'таблетки');
+  let h = '';
+  if (!pd) h = `<div class="bigt">Задай начало пачки</div><p class="mut">Внизу, в настройках КОК.</p>`;
+  else if (pd.i < cy.act) {
+    const taken = m.t.includes(today.getDate());
+    const y = new Date(today); y.setDate(y.getDate() - 1);
+    const py = pillDay(y), my = await cmGet(y);
+    const missed = cy.tf && cy.tf <= iso(y) && py && py.i < cy.act && !my.t.includes(y.getDate());
+    h = `<div class="mut">${name}</div><div class="bigt">${pd.i === 0 ? 'Сегодня начинаешь новую пачку! ' : ''}Таблетка ${pd.i + 1} из ${cy.act}</div>` +
+      (missed ? `<div class="note">Вчера таблетка не отмечена. Если пропустила: при опоздании больше 12 часов защита снижается — действуй по инструкции из пачки или спроси врача. Если просто забыла отметить — отметь вчера в календаре.</div>` : '') +
+      `<button class="${taken ? '' : 'pri'}" id="cyTake">${taken ? 'Выпила ✓ (отменить)' : 'Выпила'}</button>`;
+  } else {
+    const nx = new Date(pd.start); nx.setDate(nx.getDate() + cy.act + cy.brk);
+    const left = dayDiff(nx, today);
+    h = `<div class="mut">${name} · перерыв</div><div class="bigt">День ${pd.i - cy.act + 1} из ${cy.brk}</div><p>Новую пачку начинай <b>${fmt(nx)}</b>${left === 1 ? ' — это завтра!' : ', через ' + left + ' дн.'}</p>`;
+  }
+  $('cyCard').innerHTML = h;
+  // календарь
+  const y = cyM.getFullYear(), mo = cyM.getMonth(), first = new Date(y, mo, 1), dim = new Date(y, mo + 1, 0).getDate();
+  $('cyMonth').textContent = first.toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'});
+  const mm = await cmGet(first), pad = (first.getDay() + 6) % 7;
+  let g = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(x => `<div class="wd">${x}</div>`).join('') + '<div></div>'.repeat(pad);
+  for (let d = 1; d <= dim; d++) {
+    const dt = new Date(y, mo, d), p = pillDay(dt), c = [];
+    if (p) { c.push(p.i < cy.act ? 'p' : 'br'); if (p.i === 0) c.push('ns'); }
+    if (mm.b.includes(d)) c.push('b');
+    if (mm.t.includes(d)) c.push('t');
+    if (iso(dt) === iso(today)) c.push('today');
+    g += `<div class="d ${c.join(' ')}" data-d="${d}">${d}</div>`;
+  }
+  $('cyCal').innerHTML = g;
+}
+async function loadCycle() { cy = await store.json('cy', cy); }
+$('nCy').onclick = async () => {
+  cyMon = {}; cyM = new Date(); await loadCycle();
+  $('cyName').value = cy.name || ''; $('cyAct').value = cy.act; $('cyBrk').value = cy.brk;
+  $('cyStart').value = cy.starts.length ? cy.starts.slice().sort().pop() : '';
+  open('cy'); drawCycle();
+};
+$('cyX').onclick = () => close('cy');
+$('cyPrev').onclick = () => { cyM = new Date(cyM.getFullYear(), cyM.getMonth() - 1, 1); drawCycle(); };
+$('cyNext').onclick = () => { cyM = new Date(cyM.getFullYear(), cyM.getMonth() + 1, 1); drawCycle(); };
+$('cyMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; cyMode = b.dataset.m; for (const x of $('cyMode').children) x.classList.toggle('on', x === b); };
+$('cyCal').onclick = async e => {
+  const c = e.target.closest('[data-d]'); if (!c) return;
+  await cmToggle(new Date(cyM.getFullYear(), cyM.getMonth(), +c.dataset.d), cyMode); drawCycle();
+};
+$('cyCard').onclick = async e => { if (e.target.id === 'cyTake') { await cmToggle(new Date(), 't'); drawCycle(); if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success'); } };
+$('cySave').onclick = async () => {
+  cy.name = $('cyName').value.trim(); cy.act = +$('cyAct').value || 21; cy.brk = +$('cyBrk').value || 0;
+  const st = $('cyStart').value;
+  if (st && !cy.starts.includes(st)) cy.starts.push(st);
+  await store.put('cy', cy); drawCycle();
 };
 
 /* ---------- импорт истории ---------- */
@@ -592,10 +716,25 @@ $('impOk').onclick = async () => {
     Object.assign(cur, days); nd += Object.keys(days).length;
     await store.put(key, cur);
   }
+  if (data.c) {
+    await loadCycle();
+    for (const st of data.c.starts || []) if (!cy.starts.includes(st)) cy.starts.push(st);
+    if (data.c.name) cy.name = data.c.name;
+    await store.put('cy', cy);
+    const bm = {};
+    for (const ds of data.c.bleed || []) (bm[ds.slice(0, 7)] ||= []).push(+ds.slice(8));
+    for (const [mk, days] of Object.entries(bm)) {
+      const k = 'c_' + mk, cur = await store.json(k, {t: [], b: []});
+      for (const d of days) if (!cur.b.includes(d)) cur.b.push(d);
+      await store.put(k, cur); nd += 0;
+    }
+    if (!profile) profile = readProf();
+    profile.cycleOn = true; await store.put('profile', profile); drawNav();
+  }
   for (const [d, w] of data.w || []) { if (!weights.some(x => x[0] === d)) { weights.push([d, w]); nw++; } }
   weights.sort((a, b) => pd(a[0]).localeCompare(pd(b[0])));
   await store.put('w', weights);
-  $('impMsg').textContent = `Готово: дней ${nd}, взвешиваний ${nw}.`;
+  $('impMsg').textContent = `Готово: дней ${nd}, взвешиваний ${nw}` + (data.c ? `, отметок цикла ${(data.c.bleed || []).length}.` : '.');
   $('impTxt').value = '';
   loadDay();
 };
@@ -620,6 +759,7 @@ async function drawStats() {
 drawConds();
 (async () => {
   profile = await store.json('profile', null);
+  drawNav();
   weights = await store.json('w', []);
   await loadCustom();
   await loadDay();
